@@ -1,0 +1,85 @@
+name: weekly-content-drop
+
+on:
+  schedule:
+    # Tuesdays at 14:00 UTC (~10am ET / 7am PT). Adjust as needed.
+    - cron: "0 14 * * 2"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run without sending (artifacts only)"
+        type: boolean
+        default: false
+      rebuild_brand:
+        description: "Rebuild brand voice profile from sources"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GHL_PIT: ${{ secrets.GHL_PIT }}
+      GHL_LOCATION_ID: ${{ secrets.GHL_LOCATION_ID }}
+      GHL_API_VERSION: ${{ vars.GHL_API_VERSION || '2021-07-28' }}
+      GHL_FROM_NAME: ${{ vars.GHL_FROM_NAME }}
+      GHL_FROM_EMAIL: ${{ vars.GHL_FROM_EMAIL }}
+      GHL_SMART_LIST_ID: ${{ secrets.GHL_SMART_LIST_ID }}
+      GHL_BLOG_ID: ${{ secrets.GHL_BLOG_ID }}
+      GHL_BLOG_AUTHOR_ID: ${{ secrets.GHL_BLOG_AUTHOR_ID }}
+      WEEKLY_CHANNELS: ${{ vars.WEEKLY_CHANNELS || 'email,blog,newsletter' }}
+      MAX_CONTACTS_PER_RUN: ${{ vars.MAX_CONTACTS_PER_RUN || '2000' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Materialize brand.config.yaml from secret
+        # Store the full YAML (or a base64 of it) in repo secret BRAND_CONFIG_YAML.
+        run: |
+          printf '%s' "${BRAND_CONFIG_YAML}" > brand.config.yaml
+          test -s brand.config.yaml || { echo "BRAND_CONFIG_YAML secret missing"; exit 1; }
+        env:
+          BRAND_CONFIG_YAML: ${{ secrets.BRAND_CONFIG_YAML }}
+
+      - name: Restore brand voice cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: brand-voice-${{ hashFiles('brand.config.yaml') }}
+          restore-keys: |
+            brand-voice-
+
+      - name: (Re)build brand voice
+        if: ${{ inputs.rebuild_brand == true }}
+        run: npm run learn -- --force
+
+      - name: Run weekly content drop
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm run dry-run
+          else
+            npm run weekly
+          fi
+
+      - name: Upload generated artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-${{ github.run_id }}
+          path: |
+            out/**
+            .cache/brand-voice.json
+            .cache/history.json
+          if-no-files-found: ignore
