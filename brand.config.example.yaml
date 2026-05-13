@@ -1,0 +1,41 @@
+# Sources the agent crawls to learn your brand voice. Copy to brand.config.yaml.
+# Public URLs only. Authenticated/social-API ingestion is out of scope here;
+# for socials, paste profile URLs that render public posts (e.g. linkedin pulse,
+# medium, substack), or RSS feeds.
+
+brand:
+  name: "Your Brand"
+  audience: "Describe who you sell to in one sentence."
+  offer: "What you sell / the transformation you deliver."
+  do_not_say:
+    - "Synergy"
+    - "Game-changer"
+  must_say_phrases: []
+  cta_default: "Reply YES and I'll send you the details."
+
+sources:
+  websites:
+    - https://example.com/about
+    - https://example.com/services
+  rss:
+    - https://example.com/blog/feed
+  profiles:
+    # Public, unauthenticated URLs only. The crawler will fetch the rendered HTML.
+    - https://medium.com/@yourhandle
+    - https://yourname.substack.com
+
+content:
+  newsletter:
+    subject_style: "curiosity, lowercase first word, no emojis"
+    word_count: 350
+    sections:
+      - "1-line hook"
+      - "story or insight"
+      - "actionable takeaway"
+      - "soft CTA"
+  blog:
+    word_count: 900
+    seo_focus: true
+  sms:
+    max_chars: 320
+    style: "conversational, one idea, one CTA"
