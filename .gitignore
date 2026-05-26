@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.local
+brand.config.yaml
+.cache/
+*.log
+.DS_Store
