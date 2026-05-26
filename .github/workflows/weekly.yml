@@ -37,16 +37,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check required secrets
+        id: gate
+        env:
+          BRAND_CONFIG_YAML: ${{ secrets.BRAND_CONFIG_YAML }}
+        run: |
+          missing=()
+          [ -n "$ANTHROPIC_API_KEY" ] || missing+=("ANTHROPIC_API_KEY")
+          [ -n "$GHL_PIT" ] || missing+=("GHL_PIT")
+          [ -n "$GHL_LOCATION_ID" ] || missing+=("GHL_LOCATION_ID")
+          [ -n "$GHL_SMART_LIST_ID" ] || missing+=("GHL_SMART_LIST_ID")
+          [ -n "$GHL_FROM_NAME" ] || missing+=("GHL_FROM_NAME (variable)")
+          [ -n "$GHL_FROM_EMAIL" ] || missing+=("GHL_FROM_EMAIL (variable)")
+          [ -n "$BRAND_CONFIG_YAML" ] || missing+=("BRAND_CONFIG_YAML")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::warning::Skipping run — missing: ${missing[*]}. Add them under Settings > Secrets and variables > Actions."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.skip != 'true'
         with:
           node-version: 20
           cache: npm
 
       - name: Install
+        if: steps.gate.outputs.skip != 'true'
         run: npm ci
 
       - name: Materialize brand.config.yaml from secret
-        # Store the full YAML (or a base64 of it) in repo secret BRAND_CONFIG_YAML.
+        if: steps.gate.outputs.skip != 'true'
         run: |
           printf '%s' "${BRAND_CONFIG_YAML}" > brand.config.yaml
           test -s brand.config.yaml || { echo "BRAND_CONFIG_YAML secret missing"; exit 1; }
@@ -54,6 +76,7 @@ jobs:
           BRAND_CONFIG_YAML: ${{ secrets.BRAND_CONFIG_YAML }}
 
       - name: Restore brand voice cache
+        if: steps.gate.outputs.skip != 'true'
         uses: actions/cache@v4
         with:
           path: .cache
@@ -62,10 +85,11 @@ jobs:
             brand-voice-
 
       - name: (Re)build brand voice
-        if: ${{ inputs.rebuild_brand == true }}
+        if: steps.gate.outputs.skip != 'true' && inputs.rebuild_brand == true
         run: npm run learn -- --force
 
       - name: Run weekly content drop
+        if: steps.gate.outputs.skip != 'true'
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             npm run dry-run
@@ -74,7 +98,7 @@ jobs:
           fi
 
       - name: Upload generated artifacts
-        if: always()
+        if: always() && steps.gate.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: weekly-${{ github.run_id }}
